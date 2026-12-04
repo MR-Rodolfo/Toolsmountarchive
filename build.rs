@@ -1,16 +1,13 @@
+// Genera el icono y lo incrusta en el .exe (MinGW: windres). Si falla, el build se detiene con un mensaje claro.
 #[path = "src/icon.rs"]
 mod icon;
 
-use std::{env, fs, path::PathBuf};
+use std::{env, fs, path::PathBuf, process::Command};
 
-fn make_ico(n: u32) -> Vec<u8> {
+fn bmp_image(n: u32) -> Vec<u8> {
     let rgba = icon::rgba(n);
     let mask = (n / 8) * n;
-    let img = 40 + n * n * 4 + mask;
-    let mut d: Vec<u8> = vec![0, 0, 1, 0, 1, 0];
-    d.extend([n as u8, n as u8, 0, 0, 1, 0, 32, 0]);
-    d.extend(img.to_le_bytes());
-    d.extend(22u32.to_le_bytes());
+    let mut d: Vec<u8> = vec![];
     d.extend(40u32.to_le_bytes());
     d.extend(n.to_le_bytes());
     d.extend((n * 2).to_le_bytes());
@@ -28,19 +25,64 @@ fn make_ico(n: u32) -> Vec<u8> {
     d
 }
 
+fn make_ico() -> Vec<u8> {
+    let sizes = [16u32, 32, 48, 64, 128, 256];
+    let images: Vec<Vec<u8>> = sizes.iter().map(|&s| bmp_image(s)).collect();
+    let mut d: Vec<u8> = vec![0, 0, 1, 0];
+    d.extend((sizes.len() as u16).to_le_bytes());
+    let mut off = 6 + 16 * sizes.len() as u32;
+    for (i, &s) in sizes.iter().enumerate() {
+        d.extend([s as u8, s as u8, 0, 0, 1, 0, 32, 0]); // 256 => 0 (significa 256)
+        d.extend((images[i].len() as u32).to_le_bytes());
+        d.extend(off.to_le_bytes());
+        off += images[i].len() as u32;
+    }
+    for im in images {
+        d.extend(im);
+    }
+    d
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=src/icon.rs");
+    println!("cargo:rerun-if-changed=build.rs");
     if env::var("CARGO_CFG_TARGET_OS").unwrap_or_default() != "windows" {
         return;
     }
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("app.ico");
-    fs::write(&out, make_ico(64)).unwrap();
-    let mut res = winres::WindowsResource::new();
-    res.set_icon(out.to_str().unwrap());
-    res.set("ProductName", "Toolsmountarchive");
-    res.set("FileDescription", "Toolsmountarchive - ISO, RAR, ZIP, 7Z");
-    res.set("CompanyName", "xyvenqorix");
-    if let Err(e) = res.compile() {
-        println!("cargo:warning=No se pudo incrustar el icono: {e}");
+    if env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default() != "gnu" {
+        println!("cargo:warning=Icono del .exe solo se incrusta con el target GNU (MinGW).");
+        return;
     }
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    fs::write(out.join("app.ico"), make_ico()).unwrap();
+    let rc = "1 ICON \"app.ico\"\n\
+1 VERSIONINFO\n\
+FILEVERSION 2,1,0,0\n\
+PRODUCTVERSION 2,1,0,0\n\
+BEGIN\n\
+  BLOCK \"StringFileInfo\"\n\
+  BEGIN\n\
+    BLOCK \"040904B0\"\n\
+    BEGIN\n\
+      VALUE \"ProductName\", \"Toolsmountarchive\"\n\
+      VALUE \"FileDescription\", \"Toolsmountarchive - ISO, RAR, ZIP, 7Z\"\n\
+      VALUE \"CompanyName\", \"xyvenqorix\"\n\
+      VALUE \"FileVersion\", \"2.1.0\"\n\
+    END\n\
+  END\n\
+  BLOCK \"VarFileInfo\"\n\
+  BEGIN\n\
+    VALUE \"Translation\", 0x409, 1200\n\
+  END\n\
+END\n";
+    fs::write(out.join("app.rc"), rc).unwrap();
+    let status = Command::new("windres")
+        .current_dir(&out)
+        .args(["app.rc", "-O", "coff", "-o", "app_res.o"])
+        .status()
+        .expect("No se encontro 'windres'. Revisa que C:\\msys64\\mingw64\\bin este en el PATH.");
+    if !status.success() {
+        panic!("windres fallo al crear el recurso del icono");
+    }
+    println!("cargo:rustc-link-arg-bins={}", out.join("app_res.o").display());
 }

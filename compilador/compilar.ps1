@@ -11,6 +11,8 @@ $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "gcc"
 
 Write-Host "--- Versiones ---" -ForegroundColor Cyan
 gcc --version | Select-Object -First 1
+g++ --version | Select-Object -First 1
+windres --version | Select-Object -First 1
 cargo --version
 
 rustup target add x86_64-pc-windows-gnu

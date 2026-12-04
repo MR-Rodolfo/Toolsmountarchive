@@ -1,4 +1,4 @@
-TOOLSMOUNTARCHIVE 2.0.0
+TOOLSMOUNTARCHIVE 2.1.0
 =======================
 Desarrollador: xyvenqorix
 GitHub:        https://github.com/MR-Rodolfo
@@ -7,21 +7,23 @@ Repositorio:   https://github.com/MR-Rodolfo/Toolsmountarchive
 De que trata
 ------------
 Programa todo-en-uno para Windows (tipo PowerISO, hecho en Rust):
- - Abre ISO, RAR, ZIP y 7Z y muestra su contenido (con buscador).
+ - Abre ISO, RAR, ZIP, 7Z, TAR y TAR.GZ y muestra su contenido (con buscador)
+   SIN necesitar ningun otro programa.
  - Arrastra y suelta el archivo en la ventana.
- - ISO: botones Descomprimir, Montar y Desmontar (unidad virtual).
- - RAR / ZIP / 7Z: Descomprimir.
- - Comprimir a 7Z (menor tamano) o ZIP (nivel 9).
- - Pestana "Desarrollador" con info y botones de descarga de:
-     Utortment y Viking Download Manager.
+ - Extraer todo con barra de progreso real, velocidad y boton Cancelar.
+ - ISO: ademas Montar y Desmontar (unidad virtual de Windows).
+ - Comprimir a ZIP, 7Z, TAR, TAR.GZ y RAR (RAR requiere WinRAR instalado,
+   porque el formato RAR es propietario y solo WinRAR puede crearlo).
+ - Pestana "Desarrollador" con info y descargas de Utortment y
+   Viking Download Manager.
+ - Icono propio en la ventana y en el .exe.
 
-Requisitos
-----------
- - ZIP y 7Z funcionan solos.
- - Para ver/extraer RAR e ISO se usa 7-Zip (https://7-zip.org) instalado,
-   o 7z.exe + 7z.dll junto a toolsmountarchive.exe.
- - Montar ISO usa PowerShell de Windows (Mount-DiskImage).
+Notas
+-----
+ - ISO nativas: ISO9660 y Joliet. Las ISO solo-UDF (p. ej. Windows) se
+   ven completas usando Montar.
 
 Compilar
 --------
 powershell -ExecutionPolicy Bypass -File .\compilador\compilar.ps1
+(Necesita MSYS2 mingw64 con gcc, g++ y windres.)
