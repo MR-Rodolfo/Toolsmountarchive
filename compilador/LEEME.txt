@@ -1,0 +1,27 @@
+TOOLSMOUNTARCHIVE 2.0.0
+=======================
+Desarrollador: xyvenqorix
+GitHub:        https://github.com/MR-Rodolfo
+Repositorio:   https://github.com/MR-Rodolfo/Toolsmountarchive
+
+De que trata
+------------
+Programa todo-en-uno para Windows (tipo PowerISO, hecho en Rust):
+ - Abre ISO, RAR, ZIP y 7Z y muestra su contenido (con buscador).
+ - Arrastra y suelta el archivo en la ventana.
+ - ISO: botones Descomprimir, Montar y Desmontar (unidad virtual).
+ - RAR / ZIP / 7Z: Descomprimir.
+ - Comprimir a 7Z (menor tamano) o ZIP (nivel 9).
+ - Pestana "Desarrollador" con info y botones de descarga de:
+     Utortment y Viking Download Manager.
+
+Requisitos
+----------
+ - ZIP y 7Z funcionan solos.
+ - Para ver/extraer RAR e ISO se usa 7-Zip (https://7-zip.org) instalado,
+   o 7z.exe + 7z.dll junto a toolsmountarchive.exe.
+ - Montar ISO usa PowerShell de Windows (Mount-DiskImage).
+
+Compilar
+--------
+powershell -ExecutionPolicy Bypass -File .\compilador\compilar.ps1
