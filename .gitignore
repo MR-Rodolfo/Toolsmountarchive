@@ -1,2 +1,6 @@
 /target
 Cargo.lock.bak
+/dist
+/launcher/target
+/launcher/payload
+/launcher/src/payload.rs

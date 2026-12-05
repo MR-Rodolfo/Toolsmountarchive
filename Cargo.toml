@@ -1,8 +1,8 @@
 [package]
 name = "toolsmountarchive"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2021"
-description = "Toolsmountarchive: ISO, RAR, ZIP, 7Z, TAR - montar, ver, extraer y comprimir"
+description = "Toolsmountarchive: ISO, RAR, ZIP, 7Z, TAR - montar, ver, extraer, comprimir y crear ISO"
 authors = ["xyvenqorix"]
 build = "build.rs"
 

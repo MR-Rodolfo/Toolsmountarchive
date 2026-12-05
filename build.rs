@@ -57,8 +57,8 @@ fn main() {
     fs::write(out.join("app.ico"), make_ico()).unwrap();
     let rc = "1 ICON \"app.ico\"\n\
 1 VERSIONINFO\n\
-FILEVERSION 2,1,0,0\n\
-PRODUCTVERSION 2,1,0,0\n\
+FILEVERSION 2,2,0,0\n\
+PRODUCTVERSION 2,2,0,0\n\
 BEGIN\n\
   BLOCK \"StringFileInfo\"\n\
   BEGIN\n\
@@ -67,7 +67,7 @@ BEGIN\n\
       VALUE \"ProductName\", \"Toolsmountarchive\"\n\
       VALUE \"FileDescription\", \"Toolsmountarchive - ISO, RAR, ZIP, 7Z\"\n\
       VALUE \"CompanyName\", \"xyvenqorix\"\n\
-      VALUE \"FileVersion\", \"2.1.0\"\n\
+      VALUE \"FileVersion\", \"2.2.0\"\n\
     END\n\
   END\n\
   BLOCK \"VarFileInfo\"\n\

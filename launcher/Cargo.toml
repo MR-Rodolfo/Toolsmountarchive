@@ -1,0 +1,22 @@
+[package]
+name = "toolsmountarchive-launcher"
+version = "2.2.0"
+edition = "2021"
+description = "Lanzador de Toolsmountarchive: extrae la app y las DLL en .config, la ejecuta y lo borra todo al cerrar"
+authors = ["xyvenqorix"]
+build = "build.rs"
+
+# El .exe final se llama igual que la app.
+[[bin]]
+name = "toolsmountarchive"
+path = "src/main.rs"
+
+# Paquete independiente (no forma parte de ningun workspace).
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

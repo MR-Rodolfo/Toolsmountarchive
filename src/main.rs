@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod icon;
+mod isowrite;
 
 use eframe::egui::{self, Color32, RichText};
 use std::fs::{self, File};
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 use zip::write::SimpleFileOptions;
 
 const APP_NAME: &str = "Toolsmountarchive";
-const VERSION: &str = "2.1.0";
+const VERSION: &str = "2.2.0";
 const DEV: &str = "xyvenqorix";
 // Pon aqui tu telefono (si lo dejas vacio no se muestra).
 const PHONE: &str = "";
@@ -75,16 +76,19 @@ impl Prog {
     fn say(&self, s: &str) { *self.text.lock().unwrap() = s.to_string(); }
 }
 
-fn copy_prog<R: Read, W: Write>(r: &mut R, w: &mut W, p: &Prog) -> io::Result<()> {
+// Devuelve cuantos bytes se copiaron.
+fn copy_prog<R: Read, W: Write>(r: &mut R, w: &mut W, p: &Prog) -> io::Result<u64> {
     let mut buf = vec![0u8; 256 * 1024];
+    let mut tot = 0u64;
     loop {
         if p.cancelled() { return Err(cancel_err()); }
         let n = r.read(&mut buf)?;
         if n == 0 { break; }
         w.write_all(&buf[..n])?;
         p.add(n as u64);
+        tot += n as u64;
     }
-    Ok(())
+    Ok(tot)
 }
 
 struct PR<'a, R> { r: R, p: &'a Prog }
@@ -121,10 +125,10 @@ impl Kind {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Fmt { Zip, SevenZ, Tar, TarGz, Rar }
+enum Fmt { Zip, SevenZ, Tar, TarGz, Rar, Iso }
 impl Fmt {
-    fn ext(self) -> &'static str { match self { Fmt::Zip => "zip", Fmt::SevenZ => "7z", Fmt::Tar => "tar", Fmt::TarGz => "tar.gz", Fmt::Rar => "rar" } }
-    fn label(self) -> &'static str { match self { Fmt::Zip => "ZIP", Fmt::SevenZ => "7Z", Fmt::Tar => "TAR", Fmt::TarGz => "TAR.GZ", Fmt::Rar => "RAR" } }
+    fn ext(self) -> &'static str { match self { Fmt::Zip => "zip", Fmt::SevenZ => "7z", Fmt::Tar => "tar", Fmt::TarGz => "tar.gz", Fmt::Rar => "rar", Fmt::Iso => "iso" } }
+    fn label(self) -> &'static str { match self { Fmt::Zip => "ZIP", Fmt::SevenZ => "7Z", Fmt::Tar => "TAR", Fmt::TarGz => "TAR.GZ", Fmt::Rar => "RAR", Fmt::Iso => "ISO" } }
     fn has_level(self) -> bool { matches!(self, Fmt::Zip | Fmt::TarGz | Fmt::Rar) }
 }
 
@@ -133,7 +137,7 @@ struct Entry { name: String, size: u64, dir: bool }
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab { Open, Compress, About }
-enum Act { Open, Extract, Mount, Unmount, Close, AddFiles, AddDir, Clear, Compress, Remove(usize) }
+enum Act { Open, Extract, Mount, Unmount, Close, ToIso, AddFiles, AddDir, Clear, Compress, Remove(usize) }
 
 // ---------------------------------------------------------------- ISO 9660 / Joliet (nativo)
 
@@ -434,6 +438,10 @@ fn compress(src: &[PathBuf], dest: &Path, fmt: Fmt, lvl: usize, rar: Option<Path
         walk(base, s, &mut items).map_err(es)?;
     }
     p.total.store(items.iter().map(|i| i.size).sum(), SeqCst);
+    if fmt == Fmt::Iso {
+        let label = dest.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        return isowrite::write_iso(&items, dest, &label, p);
+    }
     let level = [1u32, 6, 9][lvl.min(2)];
     match fmt {
         Fmt::Zip => {
@@ -479,9 +487,27 @@ fn compress(src: &[PathBuf], dest: &Path, fmt: Fmt, lvl: usize, rar: Option<Path
             let enc = write_tar(enc, &items, p)?;
             enc.finish().map_err(es)?;
         }
-        Fmt::Rar => {}
+        Fmt::Rar | Fmt::Iso => {}
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- convertir un archivo comprimido a ISO
+
+// Extrae a una carpeta temporal, arma la ISO y borra lo temporal.
+fn to_iso(src: &Path, kind: Kind, dest: &Path, label: &str, p: &Prog) -> Result<(), String> {
+    let tmp = std::env::temp_dir().join(format!("tma_iso_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let r = (|| {
+        extract(src, kind, &tmp, p)?;
+        let mut items = vec![];
+        for e in fs::read_dir(&tmp).map_err(es)? {
+            walk(&tmp, &e.map_err(es)?.path(), &mut items).map_err(es)?;
+        }
+        isowrite::write_iso(&items, dest, label, p)
+    })();
+    let _ = fs::remove_dir_all(&tmp);
+    r
 }
 
 // ---------------------------------------------------------------- app
@@ -663,6 +689,9 @@ impl eframe::App for App {
                                     if ui.add_enabled(!busy, secondary("Montar")).clicked() { act = Some(Act::Mount); }
                                     if ui.add_enabled(!busy, secondary("Desmontar")).clicked() { act = Some(Act::Unmount); }
                                 }
+                                if !matches!(self.kind, Kind::Iso | Kind::Other) {
+                                    if ui.add_enabled(!busy, secondary("Convertir a ISO")).clicked() { act = Some(Act::ToIso); }
+                                }
                                 if ui.add_enabled(!busy, secondary("Abrir otro")).clicked() { act = Some(Act::Open); }
                                 if ui.add_enabled(!busy, secondary("Cerrar")).clicked() { act = Some(Act::Close); }
                             });
@@ -714,6 +743,7 @@ impl eframe::App for App {
                             ui.selectable_value(&mut self.fmt, Fmt::SevenZ, "7Z");
                             ui.selectable_value(&mut self.fmt, Fmt::Tar, "TAR");
                             ui.selectable_value(&mut self.fmt, Fmt::TarGz, "TAR.GZ");
+                            ui.selectable_value(&mut self.fmt, Fmt::Iso, "ISO");
                             let ok = self.rar.is_some();
                             ui.add_enabled_ui(ok, |ui| { ui.selectable_value(&mut self.fmt, Fmt::Rar, "RAR"); })
                                 .response.on_disabled_hover_text("RAR es un formato propietario: requiere WinRAR instalado.");
@@ -747,7 +777,7 @@ impl eframe::App for App {
                     card().show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(format!("Version {VERSION}  ·  Utilidad de escritorio para Windows (Rust)"));
-                        ui.label("Abre y muestra el contenido de ISO, RAR, ZIP, 7Z y TAR sin necesitar otros programas, extrae con barra de progreso, monta ISO como unidad virtual y comprime a ZIP, 7Z, TAR, TAR.GZ y RAR (con WinRAR).");
+                        ui.label("Abre y muestra el contenido de ISO, RAR, ZIP, 7Z y TAR sin necesitar otros programas, extrae con barra de progreso, monta ISO como unidad virtual, comprime a ZIP, 7Z, TAR, TAR.GZ y RAR (con WinRAR) y crea ISO (ISO 9660 + Joliet) desde carpetas o convirtiendo otros formatos.");
                     });
                     ui.heading("Desarrollador");
                     card().show(ui, |ui| {
@@ -787,6 +817,23 @@ impl eframe::App for App {
                             extract(&p, k, &dest, pr)?;
                             if open { let _ = Command::new("explorer").arg(&dest).spawn(); }
                             Ok(format!("Listo: {}", dest.display()))
+                        });
+                    }
+                }
+            }
+            Some(Act::ToIso) => {
+                if let Some(p) = self.file.clone() {
+                    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "salida".to_string());
+                    if let Some(dest) = rfd::FileDialog::new().set_title("Guardar ISO como").add_filter("ISO", &["iso"]).set_file_name(format!("{stem}.iso")).save_file() {
+                        let k = self.kind;
+                        // extraer + escribir: la barra cuenta las dos fases
+                        let total: u64 = self.entries.iter().map(|e| e.size).sum::<u64>() * 2;
+                        self.spawn(ctx, total, "Convirtiendo a ISO...", move |pr| {
+                            let r = to_iso(&p, k, &dest, &stem, pr);
+                            if r.is_err() { let _ = fs::remove_file(&dest); }
+                            r?;
+                            let size = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+                            Ok(format!("Creado {} ({})", dest.display(), human(size)))
                         });
                     }
                 }
