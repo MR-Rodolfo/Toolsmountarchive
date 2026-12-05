@@ -84,6 +84,7 @@ Si tu MSYS2 está en otra ruta, edita la variable `PATH` al inicio de `compilado
 
 ```
 Toolsmountarchive/
+├── libwinpthread-1.dll
 ├── Cargo.toml
 ├── build.rs              # genera el icono e incrusta el recurso en el .exe
 ├── src/
